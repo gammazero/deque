@@ -488,7 +488,7 @@ func (q *Deque[T]) Rotate(n int) {
 
 	if n < 0 {
 		// Rotate back to front.
-		for ; n < 0; n++ {
+		for range -n {
 			// Calculate new head and tail using bitwise modulus.
 			q.head = (q.head - 1) & modBits
 			q.tail = (q.tail - 1) & modBits
@@ -496,17 +496,16 @@ func (q *Deque[T]) Rotate(n int) {
 			q.buf[q.head] = q.buf[q.tail]
 			q.buf[q.tail] = zero
 		}
-		return
-	}
-
-	// Rotate front to back.
-	for ; n > 0; n-- {
-		// Put head value at tail and remove value at head.
-		q.buf[q.tail] = q.buf[q.head]
-		q.buf[q.head] = zero
-		// Calculate new head and tail using bitwise modulus.
-		q.head = (q.head + 1) & modBits
-		q.tail = (q.tail + 1) & modBits
+	} else {
+		// Rotate front to back.
+		for range n {
+			// Put head value at tail and remove value at head.
+			q.buf[q.tail] = q.buf[q.head]
+			q.buf[q.head] = zero
+			// Calculate new head and tail using bitwise modulus.
+			q.head = (q.head + 1) & modBits
+			q.tail = (q.tail + 1) & modBits
+		}
 	}
 }
 
