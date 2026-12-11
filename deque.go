@@ -476,6 +476,14 @@ func (q *Deque[T]) Rotate(n int) {
 		return
 	}
 
+	// A rotation can move fewer items by going the other way around.
+	half := q.count / 2
+	if n > half {
+		n -= q.count
+	} else if n < -half {
+		n += q.count
+	}
+
 	var zero T
 
 	if n < 0 {
