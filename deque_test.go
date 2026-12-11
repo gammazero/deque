@@ -462,6 +462,31 @@ func TestRotate(t *testing.T) {
 	}
 }
 
+func TestRotateNearFullTurn(t *testing.T) {
+	for _, size := range []int{minCapacity - 1, minCapacity, minCapacity + 1} {
+		for _, steps := range []int{size - 1, 1 - size, 2*size - 1, 1 - 2*size} {
+			var q Deque[int]
+			for i := range size {
+				q.PushBack(i)
+			}
+			// Exercise a wrapped buffer as well as an exactly full one.
+			q.Rotate(2)
+			before := q.AppendToSlice(nil)
+			capacity := q.Cap()
+			q.Rotate(steps)
+			for i, want := range before {
+				j := (i - steps%size + size) % size
+				if got := q.At(j); got != want {
+					t.Fatalf("size %d, rotate %d: index %d = %d, want %d", size, steps, j, got, want)
+				}
+			}
+			if q.Cap() != capacity {
+				t.Fatalf("size %d, rotate %d: capacity changed from %d to %d", size, steps, capacity, q.Cap())
+			}
+		}
+	}
+}
+
 func TestAt(t *testing.T) {
 	var q Deque[int]
 
@@ -1798,6 +1823,21 @@ func BenchmarkRotate(b *testing.B) {
 	// N complete rotations on length N - 1.
 	for i := 0; i < b.N; i++ {
 		q.Rotate(b.N - 1)
+	}
+}
+
+func BenchmarkRotateNearFullTurn(b *testing.B) {
+	for _, size := range []int{1023, 16383} {
+		b.Run(fmt.Sprint(size), func(b *testing.B) {
+			var q Deque[int]
+			for i := range size {
+				q.PushBack(i)
+			}
+			b.ResetTimer()
+			for b.Loop() {
+				q.Rotate(size - 1)
+			}
+		})
 	}
 }
 
