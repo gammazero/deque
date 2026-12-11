@@ -462,6 +462,55 @@ func TestRotate(t *testing.T) {
 	}
 }
 
+// TestRotateAllPositions rotates partially filled deques by every amount,
+// from every head position, and checks the items, the capacity, and that
+// every slot outside the items is cleared.
+func TestRotateAllPositions(t *testing.T) {
+	for _, capacity := range []int{minCapacity, 2 * minCapacity} {
+		for size := 2; size < capacity; size++ {
+			for head := range capacity {
+				for n := -size - 1; n <= size+1; n++ {
+					var q Deque[int]
+					q.SetBaseCap(capacity)
+					// Move the head to the wanted buffer position.
+					for range head {
+						q.PushBack(0)
+						q.PopFront()
+					}
+					for i := range size {
+						q.PushBack(i + 1)
+					}
+					want := q.AppendToSlice(nil)
+					k := (n%size + size) % size
+					want = append(want[k:], want[:k]...)
+
+					q.Rotate(n)
+
+					if q.Cap() != capacity {
+						t.Fatalf("cap %d, size %d, head %d, rotate %d: capacity changed to %d",
+							capacity, size, head, n, q.Cap())
+					}
+					if got := q.AppendToSlice(nil); !slices.Equal(got, want) {
+						t.Fatalf("cap %d, size %d, head %d, rotate %d: got %v, want %v",
+							capacity, size, head, n, got, want)
+					}
+					// Items are never zero, so a zero marks an empty slot.
+					var nonzero int
+					for _, v := range q.buf {
+						if v != 0 {
+							nonzero++
+						}
+					}
+					if nonzero != size {
+						t.Fatalf("cap %d, size %d, head %d, rotate %d: %d slots not cleared",
+							capacity, size, head, n, nonzero-size)
+					}
+				}
+			}
+		}
+	}
+}
+
 func TestRotateNearFullTurn(t *testing.T) {
 	for _, size := range []int{minCapacity - 1, minCapacity, minCapacity + 1} {
 		for _, steps := range []int{size - 1, 1 - size, 2*size - 1, 1 - 2*size} {
