@@ -853,15 +853,25 @@ func TestSetBaseCapAfterAllocation(t *testing.T) {
 	for i := range 20 {
 		q.PushBack(i)
 	}
-	want := q.AppendToSlice(nil)
+	capacity := q.Cap()
 	q.SetBaseCap(baseCap)
+	// Setting the base capacity does not resize.
+	if q.Cap() != capacity {
+		t.Fatalf("Cap() should stay %d, got %d", capacity, q.Cap())
+	}
+	// The next growth goes straight to the base capacity.
+	for q.Len() <= capacity {
+		q.PushBack(q.Len())
+	}
 	if q.Cap() != baseCap {
-		t.Fatalf("Cap() should return %d, got %d", baseCap, q.Cap())
+		t.Fatalf("Cap() should grow to %d, got %d", baseCap, q.Cap())
 	}
-	if got := q.AppendToSlice(nil); !slices.Equal(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
+	for i := range q.Len() {
+		if q.At(i) != i {
+			t.Fatalf("index %d: got %d, want %d", i, q.At(i), i)
+		}
 	}
-	// Filling to the base capacity must not resize.
+	// Filling to the base capacity does not resize.
 	for q.Len() < baseCap {
 		q.PushBack(0)
 	}
