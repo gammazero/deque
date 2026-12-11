@@ -614,15 +614,14 @@ func (q *Deque[T]) Remove(at int) T {
 	return q.PopBack()
 }
 
-// SetBaseCap sets a base capacity so that at least the specified number of
-// items can always be stored without resizing. If the Deque already has a
-// smaller buffer, it grows to the base capacity. A Deque with no buffer
-// allocates one at the base capacity when it is first needed.
+// SetBaseCap sets a base capacity, rounded up to a power of 2, below which the
+// Deque never shrinks. SetBaseCap does not allocate or resize. A Deque with a
+// smaller buffer grows straight to the base capacity the next time it needs
+// more space. Once the buffer reaches the base capacity, at least that many
+// items can always be stored without resizing. To allocate the space now,
+// also call [Grow].
 func (q *Deque[T]) SetBaseCap(baseCap int) {
 	q.minCap = nextPower2(minCapacity, baseCap)
-	if len(q.buf) != 0 && len(q.buf) < q.minCap {
-		q.resize(q.minCap)
-	}
 }
 
 // Swap exchanges the two values at idxA and idxB. It panics if either index is
@@ -680,7 +679,8 @@ func (q *Deque[T]) growIfFull() {
 		q.buf = make([]T, q.minCap)
 		return
 	}
-	q.resize(q.count << 1)
+	// Grow straight to the base capacity if it was raised.
+	q.resize(max(q.count<<1, q.minCap))
 }
 
 // shrinkIfExcess resizes down if the buffer is 1/4 full.
