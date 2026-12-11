@@ -798,6 +798,42 @@ func TestSwap(t *testing.T) {
 	})
 }
 
+func TestSetBaseCapAfterAllocation(t *testing.T) {
+	const baseCap = 128
+	var q Deque[int]
+	for i := range 20 {
+		q.PushBack(i)
+	}
+	want := q.AppendToSlice(nil)
+	q.SetBaseCap(baseCap)
+	if q.Cap() != baseCap {
+		t.Fatalf("Cap() should return %d, got %d", baseCap, q.Cap())
+	}
+	if got := q.AppendToSlice(nil); !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+	// Filling to the base capacity must not resize.
+	for q.Len() < baseCap {
+		q.PushBack(0)
+	}
+	if q.Cap() != baseCap {
+		t.Fatalf("Cap() should stay %d, got %d", baseCap, q.Cap())
+	}
+
+	// A smaller base capacity does not shrink an allocated buffer.
+	q.SetBaseCap(16)
+	if q.Cap() != baseCap {
+		t.Fatalf("Cap() should stay %d, got %d", baseCap, q.Cap())
+	}
+
+	// An unallocated deque still allocates lazily.
+	var empty Deque[int]
+	empty.SetBaseCap(baseCap)
+	if empty.Cap() != 0 {
+		t.Fatalf("Cap() should return 0, got %d", empty.Cap())
+	}
+}
+
 func TestIter(t *testing.T) {
 	var q Deque[int]
 
@@ -1709,6 +1745,39 @@ func TestCopySelf(t *testing.T) {
 				t.Fatalf("size %d, index %d: got %d, want %d", size, i, q.At(i), value)
 			}
 		}
+	}
+}
+
+func TestCopySharedBuffer(t *testing.T) {
+	mutations := []struct {
+		name   string
+		mutate func(q *Deque[int])
+	}{
+		{"PushBack", func(q *Deque[int]) { q.PushBack(100) }},
+		{"PushFront", func(q *Deque[int]) { q.PushFront(100) }},
+		{"PushBoth", func(q *Deque[int]) {
+			q.PushFront(100)
+			q.PushBack(101)
+		}},
+	}
+	for _, m := range mutations {
+		t.Run(m.name, func(t *testing.T) {
+			var q Deque[int]
+			for i := range 10 {
+				q.PushBack(i)
+			}
+			q.Rotate(3)
+			// A struct copy shares the buffer of q.
+			snap := q
+			want := snap.AppendToSlice(nil)
+			m.mutate(&q)
+			if n := q.Copy(snap); n != len(want) {
+				t.Fatalf("Copy returned %d, want %d", n, len(want))
+			}
+			if got := q.AppendToSlice(nil); !slices.Equal(got, want) {
+				t.Fatalf("got %v, want %v", got, want)
+			}
+		})
 	}
 }
 

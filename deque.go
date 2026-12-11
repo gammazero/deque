@@ -217,9 +217,9 @@ func (q *Deque[T]) Set(i int, item T) {
 // next item panics if the loop body left the Deque with a different head,
 // tail, or item count. Changes made before breaking out of the loop or while
 // handling the last item are not detected, since no further item is read.
-// Changes that leave these the same, such as [Set], [Swap], or a push followed
-// by a pop at the same end, are allowed. If q is nil, the iterator yields
-// nothing.
+// Changes that leave these the same are allowed, such as [Set], [Swap], or a
+// push followed by a pop at the same end when the push does not grow the
+// Deque. If q is nil, the iterator yields nothing.
 func (q *Deque[T]) Iter() iter.Seq[T] {
 	return func(yield func(T) bool) {
 		if q.Len() == 0 {
@@ -246,9 +246,9 @@ func (q *Deque[T]) Iter() iter.Seq[T] {
 // to the next item panics if the loop body left the Deque with a different
 // head, tail, or item count. Changes made before breaking out of the loop or
 // while handling the last item are not detected, since no further item is
-// read. Changes that leave these the same, such as [Set], [Swap], or a push
-// followed by a pop at the same end, are allowed. If q is nil, the iterator
-// yields nothing.
+// read. Changes that leave these the same are allowed, such as [Set], [Swap],
+// or a push followed by a pop at the same end when the push does not grow the
+// Deque. If q is nil, the iterator yields nothing.
 func (q *Deque[T]) RIter() iter.Seq[T] {
 	return func(yield func(T) bool) {
 		if q.Len() == 0 {
@@ -344,7 +344,15 @@ func (q *Deque[T]) Copy(src Deque[T]) int {
 	// Separate buffers of zero-sized elements can have the same address.
 	var zero T
 	if unsafe.Sizeof(zero) != 0 && unsafe.SliceData(q.buf) == unsafe.SliceData(src.buf) {
-		return q.Len()
+		if q.head == src.head && q.count == src.count {
+			// Copying a Deque to itself.
+			return q.count
+		}
+		// A struct copy of q shares its buffer, which Clear would erase, so
+		// save the items of src first.
+		items := src.AppendToSlice(nil)
+		q.CopyInSlice(items)
+		return len(items)
 	}
 	q.Clear()
 	q.Grow(src.Len())
@@ -515,7 +523,7 @@ func (q *Deque[T]) Rotate(n int) {
 func (q *Deque[T]) Index(f func(T) bool) int {
 	if q.Len() > 0 {
 		modBits := len(q.buf) - 1
-		for i := 0; i < q.count; i++ {
+		for i := range q.count {
 			if f(q.buf[(q.head+i)&modBits]) {
 				return i
 			}
@@ -607,9 +615,14 @@ func (q *Deque[T]) Remove(at int) T {
 }
 
 // SetBaseCap sets a base capacity so that at least the specified number of
-// items can always be stored without resizing.
+// items can always be stored without resizing. If the Deque already has a
+// smaller buffer, it grows to the base capacity. A Deque with no buffer
+// allocates one at the base capacity when it is first needed.
 func (q *Deque[T]) SetBaseCap(baseCap int) {
 	q.minCap = nextPower2(minCapacity, baseCap)
+	if len(q.buf) != 0 && len(q.buf) < q.minCap {
+		q.resize(q.minCap)
+	}
 }
 
 // Swap exchanges the two values at idxA and idxB. It panics if either index is
