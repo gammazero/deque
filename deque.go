@@ -306,19 +306,15 @@ func (q *Deque[T]) Grow(n int) {
 		return
 	}
 
-	if c == 0 {
-		// First allocation must honor the base capacity, as growIfFull does.
-		if q.minCap == 0 {
-			q.minCap = minCapacity
-		}
-		c = q.minCap
+	if c == 0 && q.minCap == 0 {
+		q.minCap = minCapacity
 	}
 
 	newLen := l + n
 	if newLen < l {
 		panic("deque: capacity out of range")
 	}
-	c = nextPower2(c, newLen)
+	c = nextPower2(max(c, q.minCap), newLen)
 	if l == 0 {
 		q.buf = make([]T, c)
 		q.head = 0
@@ -404,15 +400,10 @@ func (q *Deque[T]) AppendToSlice(out []T) []T {
 func (q *Deque[T]) CopyInSlice(in []T) {
 	// Allocate new buffer if more space needed.
 	if len(q.buf) < len(in) {
-		newCap := len(q.buf)
-		if newCap == 0 {
-			// First allocation must honor the base capacity, as growIfFull does.
-			if q.minCap == 0 {
-				q.minCap = minCapacity
-			}
-			newCap = q.minCap
+		if len(q.buf) == 0 && q.minCap == 0 {
+			q.minCap = minCapacity
 		}
-		newCap = nextPower2(newCap, len(in))
+		newCap := nextPower2(max(len(q.buf), q.minCap), len(in))
 		q.buf = make([]T, newCap)
 	} else if len(q.buf) > len(in) {
 		q.Clear()
