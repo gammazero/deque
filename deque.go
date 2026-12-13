@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"iter"
 	"math/bits"
+	"slices"
 	"unsafe"
 )
 
@@ -383,6 +384,10 @@ func (q *Deque[T]) AppendToSlice(out []T) []T {
 
 	if head >= tail {
 		// [DEF....ABC]
+		if tail != 0 {
+			// Reserve space for both parts before appending the first.
+			out = slices.Grow(out, q.count)
+		}
 		out = append(out, q.buf[head:]...)
 		head = 0
 	}
