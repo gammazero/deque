@@ -400,11 +400,10 @@ func (q *Deque[T]) AppendToSlice(out []T) []T {
 func (q *Deque[T]) CopyInSlice(in []T) {
 	// Allocate new buffer if more space needed.
 	if len(q.buf) < len(in) {
-		if len(q.buf) == 0 && q.minCap == 0 {
+		if q.minCap == 0 {
 			q.minCap = minCapacity
 		}
-		newCap := nextPower2(max(len(q.buf), q.minCap), len(in))
-		q.buf = make([]T, newCap)
+		q.buf = make([]T, nextPower2(max(len(q.buf), q.minCap), len(in)))
 	} else if len(q.buf) > len(in) {
 		q.Clear()
 	}
