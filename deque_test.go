@@ -1937,15 +1937,15 @@ func assertPanics(t *testing.T, name string, f func()) {
 
 func BenchmarkPushFront(b *testing.B) {
 	var q Deque[int]
-	for i := 0; i < b.N; i++ {
-		q.PushFront(i)
+	for b.Loop() {
+		q.PushFront(1)
 	}
 }
 
 func BenchmarkPushBack(b *testing.B) {
 	var q Deque[int]
-	for i := 0; i < b.N; i++ {
-		q.PushBack(i)
+	for b.Loop() {
+		q.PushBack(1)
 	}
 }
 
@@ -1969,8 +1969,36 @@ func BenchmarkSerialReverse(b *testing.B) {
 	}
 }
 
+func BenchmarkAppendToSlice(b *testing.B) {
+	var q Deque[int]
+	q.SetBaseCap(1024)
+	for i := range 1024 {
+		q.PushBack(i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = q.AppendToSlice(nil)
+	}
+}
+
+// BenchmarkAppendSeq benchmarks stdlib code that is functionally equivalent to
+// AppendToSlice.
+func BenchmarkAppendSeq(b *testing.B) {
+	var q Deque[int]
+	q.SetBaseCap(1024)
+	for i := range 1024 {
+		q.PushBack(i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		var out []int
+		_ = slices.AppendSeq(slices.Grow(out, q.Len()), q.Iter())
+	}
+}
+
 func BenchmarkAppendToSliceWrapped(b *testing.B) {
 	var q Deque[int]
+	q.SetBaseCap(1024)
 	for i := range 1024 {
 		q.PushBack(i)
 	}
@@ -1983,13 +2011,12 @@ func BenchmarkAppendToSliceWrapped(b *testing.B) {
 
 func BenchmarkRotate(b *testing.B) {
 	q := new(Deque[int])
-	for i := 0; i < b.N; i++ {
+	q.SetBaseCap(1024)
+	for i := range 1023 {
 		q.PushBack(i)
 	}
-	b.ResetTimer()
-	// N complete rotations on length N - 1.
-	for i := 0; i < b.N; i++ {
-		q.Rotate(b.N - 1)
+	for b.Loop() {
+		q.Rotate(q.Len() / 2)
 	}
 }
 
@@ -2010,29 +2037,31 @@ func BenchmarkRotateNearFullTurn(b *testing.B) {
 
 func BenchmarkInsert(b *testing.B) {
 	q := new(Deque[int])
-	for i := 0; i < b.N; i++ {
+	q.SetBaseCap(1024)
+	for i := range 1024 {
 		q.PushBack(i)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		q.Insert(q.Len()/2, -i)
+	loc := q.Len() / 2
+	for b.Loop() {
+		q.Insert(loc, q.PopBack())
 	}
 }
 
 func BenchmarkRemove(b *testing.B) {
 	q := new(Deque[int])
-	for i := 0; i < b.N; i++ {
+	q.SetBaseCap(1024)
+	for i := range 1024 {
 		q.PushBack(i)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		q.Remove(q.Len() / 2)
+	loc := q.Len() / 2
+	for b.Loop() {
+		q.PushBack(q.Remove(loc))
 	}
 }
 
 func BenchmarkYoyo(b *testing.B) {
 	var q Deque[int]
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		for j := range 65536 {
 			q.PushBack(j)
 		}
@@ -2044,8 +2073,7 @@ func BenchmarkYoyo(b *testing.B) {
 
 func BenchmarkYoyoFixed(b *testing.B) {
 	var q Deque[int]
-	q.SetBaseCap(64000)
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		for j := range 65536 {
 			q.PushBack(j)
 		}
@@ -2060,8 +2088,7 @@ func BenchmarkClearContiguous(b *testing.B) {
 	for i := range 1<<15 + 1<<14 {
 		src.PushBack(i)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		q := src
 		q.buf = slices.Clone(q.buf)
 		q.Clear()
@@ -2073,8 +2100,7 @@ func BenchmarkClearSplit(b *testing.B) {
 	for i := range 1<<15 + 1<<14 {
 		src.PushFront(i)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		q := src
 		q.buf = slices.Clone(q.buf)
 		q.Clear()

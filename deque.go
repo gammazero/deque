@@ -12,29 +12,12 @@ import (
 // for bitwise modulus: x % n == x & (n - 1).
 const minCapacity = 16
 
-// Deque represents a single instance of the deque data structure. A Deque
-// instance contains items of the type specified by the type argument.
+// Deque is a double-ended queue of elements of type T, implemented as a
+// ring buffer that grows and shrinks by powers of two.
 //
-// For example, to create a Deque that contains strings do one of the
-// following:
-//
-//	var stringDeque deque.Deque[string]
-//	stringDeque := new(deque.Deque[string])
-//	stringDeque := &deque.Deque[string]{}
-//
-// To create a Deque that will never resize to have space for less than 64
-// items, specify a base capacity:
-//
-//	var d deque.Deque[int]
-//	d.SetBaseCap(64)
-//
-// To ensure the Deque can store 1000 items without needing to resize while
-// items are added:
-//
-//	d.Grow(1000)
-//
-// Any values supplied to [SetBaseCap] and [Grow] are rounded up to the nearest
-// power of 2, since the Deque grows by powers of 2.
+// The zero value is an empty deque ready to use. A Deque must not be copied
+// after first use. A Deque is not safe for concurrent use by multiple
+// goroutines.
 type Deque[T any] struct {
 	buf    []T
 	head   int
@@ -43,16 +26,8 @@ type Deque[T any] struct {
 	minCap int
 }
 
-// Cap returns the current capacity of the Deque. If q is nil, q.Cap() is zero.
-func (q *Deque[T]) Cap() int {
-	if q == nil {
-		return 0
-	}
-	return len(q.buf)
-}
-
-// Len returns the number of elements currently stored in the queue. If q is
-// nil, q.Len() returns zero.
+// Len returns the number of elements in the deque. Len on a nil *Deque
+// returns 0.
 func (q *Deque[T]) Len() int {
 	if q == nil {
 		return 0
@@ -60,72 +35,37 @@ func (q *Deque[T]) Len() int {
 	return q.count
 }
 
-// PushBack appends an element to the back of the queue. Implements FIFO when
-// elements are removed with [PopFront], and LIFO when elements are removed with
-// [PopBack].
-func (q *Deque[T]) PushBack(elem T) {
+// Cap returns the current capacity of the deque's buffer. Cap on a nil *Deque
+// returns 0.
+func (q *Deque[T]) Cap() int {
+	if q == nil {
+		return 0
+	}
+	return len(q.buf)
+}
+
+// PushBack adds v to the back of the deque.
+func (q *Deque[T]) PushBack(v T) {
 	q.growIfFull()
 
-	q.buf[q.tail] = elem
+	q.buf[q.tail] = v
 	// Calculate new tail position.
 	q.tail = q.next(q.tail)
 	q.count++
 }
 
-// PushFront prepends an element to the front of the queue.
-func (q *Deque[T]) PushFront(elem T) {
+// PushFront adds v to the front of the deque.
+func (q *Deque[T]) PushFront(v T) {
 	q.growIfFull()
 
 	// Calculate new head position.
 	q.head = q.prev(q.head)
-	q.buf[q.head] = elem
+	q.buf[q.head] = v
 	q.count++
 }
 
-// PopFront removes and returns the element from the front of the queue.
-// Implements FIFO when used with [PushBack]. If the queue is empty, the call
-// panics.
-func (q *Deque[T]) PopFront() T {
-	if q.count <= 0 {
-		panic("deque: PopFront() called on empty queue")
-	}
-	ret := q.buf[q.head]
-	var zero T
-	q.buf[q.head] = zero
-	// Calculate new head position.
-	q.head = q.next(q.head)
-	q.count--
-
-	q.shrinkIfExcess()
-	return ret
-}
-
-// IterPopFront returns an iterator that iteratively removes items from the
-// front of the deque. This is more efficient than removing items one at a time
-// because it avoids intermediate resizing. If a resize is necessary, only one
-// is done when iteration ends.
-func (q *Deque[T]) IterPopFront() iter.Seq[T] {
-	return func(yield func(T) bool) {
-		if q.Len() == 0 {
-			return
-		}
-		var zero T
-		for q.count != 0 {
-			ret := q.buf[q.head]
-			q.buf[q.head] = zero
-			q.head = q.next(q.head)
-			q.count--
-			if !yield(ret) {
-				break
-			}
-		}
-		q.shrinkToFit()
-	}
-}
-
-// PopBack removes and returns the element from the back of the queue.
-// Implements LIFO when used with [PushBack]. If the queue is empty, the call
-// panics.
+// PopBack removes and returns the element at the back of the deque.
+// It panics if the deque is empty.
 func (q *Deque[T]) PopBack() T {
 	if q.count <= 0 {
 		panic("deque: PopBack() called on empty queue")
@@ -144,41 +84,25 @@ func (q *Deque[T]) PopBack() T {
 	return ret
 }
 
-// IterPopBack returns an iterator that iteratively removes items from the back
-// of the deque. This is more efficient than removing items one at a time
-// because it avoids intermediate resizing. If a resize is necessary, only one
-// is done when iteration ends.
-func (q *Deque[T]) IterPopBack() iter.Seq[T] {
-	return func(yield func(T) bool) {
-		if q.Len() == 0 {
-			return
-		}
-		var zero T
-		for q.count != 0 {
-			q.tail = q.prev(q.tail)
-			ret := q.buf[q.tail]
-			q.buf[q.tail] = zero
-			q.count--
-			if !yield(ret) {
-				break
-			}
-		}
-		q.shrinkToFit()
-	}
-}
-
-// Front returns the element at the front of the queue. This is the element
-// that would be returned by [PopFront]. This call panics if the queue is
-// empty.
-func (q *Deque[T]) Front() T {
+// PopFront removes and returns the element at the front of the deque.
+// It panics if the deque is empty.
+func (q *Deque[T]) PopFront() T {
 	if q.count <= 0 {
-		panic("deque: Front() called when empty")
+		panic("deque: PopFront() called on empty queue")
 	}
-	return q.buf[q.head]
+	ret := q.buf[q.head]
+	var zero T
+	q.buf[q.head] = zero
+	// Calculate new head position.
+	q.head = q.next(q.head)
+	q.count--
+
+	q.shrinkIfExcess()
+	return ret
 }
 
-// Back returns the element at the back of the queue. This is the element that
-// would be returned by [PopBack]. This call panics if the queue is empty.
+// Back returns the element at the back of the deque without removing it.
+// It panics if the deque is empty.
 func (q *Deque[T]) Back() T {
 	if q.count <= 0 {
 		panic("deque: Back() called when empty")
@@ -186,41 +110,32 @@ func (q *Deque[T]) Back() T {
 	return q.buf[q.prev(q.tail)]
 }
 
-// At returns the element at index i in the queue without removing the element
-// from the queue. This method accepts only non-negative index values. At(0)
-// refers to the first element and is the same as [Front]. At(Len()-1) refers
-// to the last element and is the same as [Back]. If the index is invalid, the
-// call panics.
-//
-// The purpose of At is to allow Deque to serve as a more general purpose
-// circular buffer, where items are only added to and removed from the ends of
-// the deque, but may be read from any place within the deque. Consider the
-// case of a fixed-size circular log buffer: A new entry is pushed onto one end
-// and when full the oldest is popped from the other end. All the log entries
-// in the buffer must be readable without altering the buffer contents.
+// Front returns the element at the front of the deque without removing it.
+// It panics if the deque is empty.
+func (q *Deque[T]) Front() T {
+	if q.count <= 0 {
+		panic("deque: Front() called when empty")
+	}
+	return q.buf[q.head]
+}
+
+// At returns the element at index i, where 0 is the front and Len()-1 is the
+// back. It panics if i is out of range.
 func (q *Deque[T]) At(i int) T {
 	q.checkRange(i)
 	// bitwise modulus
 	return q.buf[(q.head+i)&(len(q.buf)-1)]
 }
 
-// Set assigns the item to index i in the queue. Set indexes the deque the same
-// as [At] but performs the opposite operation. If the index is invalid, the
-// call panics.
-func (q *Deque[T]) Set(i int, item T) {
+// Set replaces the element at index i with v. It panics if i is out of range.
+func (q *Deque[T]) Set(i int, v T) {
 	q.checkRange(i)
 	// bitwise modulus
-	q.buf[(q.head+i)&(len(q.buf)-1)] = item
+	q.buf[(q.head+i)&(len(q.buf)-1)] = v
 }
 
-// Iter returns a go iterator to range over all items in the Deque, yielding
-// each item from front (index 0) to back (index Len()-1). Advancing to the
-// next item panics if the loop body left the Deque with a different head,
-// tail, or item count. Changes made before breaking out of the loop or while
-// handling the last item are not detected, since no further item is read.
-// Changes that leave these the same are allowed, such as [Set], [Swap], or a
-// push followed by a pop at the same end when the push does not grow the
-// Deque. If q is nil, the iterator yields nothing.
+// Iter returns an iterator over the elements from front to back.
+// The iterator panics if the deque's length or ends change during iteration.
 func (q *Deque[T]) Iter() iter.Seq[T] {
 	return func(yield func(T) bool) {
 		if q.Len() == 0 {
@@ -242,14 +157,8 @@ func (q *Deque[T]) Iter() iter.Seq[T] {
 	}
 }
 
-// RIter returns a reverse go iterator to range over all items in the Deque,
-// yielding each item from back (index Len()-1) to front (index 0). Advancing
-// to the next item panics if the loop body left the Deque with a different
-// head, tail, or item count. Changes made before breaking out of the loop or
-// while handling the last item are not detected, since no further item is
-// read. Changes that leave these the same are allowed, such as [Set], [Swap],
-// or a push followed by a pop at the same end when the push does not grow the
-// Deque. If q is nil, the iterator yields nothing.
+// RIter returns an iterator over the elements from back to front.
+// The iterator panics if the deque's length or ends change during iteration.
 func (q *Deque[T]) RIter() iter.Seq[T] {
 	return func(yield func(T) bool) {
 		if q.Len() == 0 {
@@ -271,11 +180,51 @@ func (q *Deque[T]) RIter() iter.Seq[T] {
 	}
 }
 
-// Clear removes all elements from the queue, but retains the current capacity.
-// This is useful when repeatedly reusing the queue at high frequency to avoid
-// GC during reuse. The queue will not be resized smaller as long as items are
-// only added. Only when items are removed is the queue subject to getting
-// resized smaller.
+// IterPopFront returns an iterator that removes and yields elements from the
+// front of the deque until it is empty or iteration stops. The buffer is
+// resized at most once, when iteration ends.
+func (q *Deque[T]) IterPopFront() iter.Seq[T] {
+	return func(yield func(T) bool) {
+		if q.Len() == 0 {
+			return
+		}
+		var zero T
+		for q.count != 0 {
+			ret := q.buf[q.head]
+			q.buf[q.head] = zero
+			q.head = q.next(q.head)
+			q.count--
+			if !yield(ret) {
+				break
+			}
+		}
+		q.shrinkToFit()
+	}
+}
+
+// IterPopBack returns an iterator that removes and yields elements from the
+// back of the deque until it is empty or iteration stops. The buffer is
+// resized at most once, when iteration ends.
+func (q *Deque[T]) IterPopBack() iter.Seq[T] {
+	return func(yield func(T) bool) {
+		if q.Len() == 0 {
+			return
+		}
+		var zero T
+		for q.count != 0 {
+			q.tail = q.prev(q.tail)
+			ret := q.buf[q.tail]
+			q.buf[q.tail] = zero
+			q.count--
+			if !yield(ret) {
+				break
+			}
+		}
+		q.shrinkToFit()
+	}
+}
+
+// Clear removes all elements, retaining the current capacity.
 func (q *Deque[T]) Clear() {
 	if q.Len() == 0 {
 		return
@@ -293,17 +242,18 @@ func (q *Deque[T]) Clear() {
 	clear(q.buf[head:tail])
 }
 
-// Grow grows deque's capacity, if necessary, to guarantee space for another n
-// items. After Grow(n), at least n items can be written to the deque without
-// another allocation. If n is negative, Grow panics.
+// Grow ensures there is space for at least n more elements without another
+// allocation. It panics if n is negative or makes the capacity out of range.
 func (q *Deque[T]) Grow(n int) {
-	if n < 0 {
-		panic("deque: cannot grow with negative count")
-	}
-	c := q.Cap()
 	l := q.Len()
+	newLen := l + n
+	if newLen < l {
+		panic("deque: capacity out of range")
+	}
+
+	c := q.Cap()
 	// If already big enough.
-	if n <= c-l {
+	if newLen <= c {
 		return
 	}
 
@@ -311,10 +261,6 @@ func (q *Deque[T]) Grow(n int) {
 		q.minCap = minCapacity
 	}
 
-	newLen := l + n
-	if newLen < l {
-		panic("deque: capacity out of range")
-	}
 	c = nextPower2(max(c, q.minCap), newLen)
 	if l == 0 {
 		q.buf = make([]T, c)
@@ -323,6 +269,47 @@ func (q *Deque[T]) Grow(n int) {
 	} else {
 		q.resize(c)
 	}
+}
+
+// SetBaseCap sets a base capacity, rounded up to a power of 2, below which the
+// deque never shrinks. SetBaseCap does not allocate or resize, and the deque
+// will grow to at least the base capacity on the next resize.
+func (q *Deque[T]) SetBaseCap(baseCap int) {
+	q.minCap = nextPower2(minCapacity, baseCap)
+}
+
+// AppendToSlice appends from the Deque to the given slice. If the slice has
+// insufficient capacity to store all elements in Deque, then allocate a new
+// slice. Returns the resulting slice.
+//
+//	out = q.AppendToSlice(out)
+//
+// is a more efficient alternative for
+//
+//	slices.AppendSeq(slices.Grow(out, q.Len()), q.All())
+//
+// or
+//
+//	for i := range q.Len() {
+//		out = append(out, q.At(i))
+//	}
+func (q *Deque[T]) AppendToSlice(out []T) []T {
+	if q.count == 0 {
+		return out
+	}
+
+	head, tail := q.head, q.tail
+
+	if head >= tail {
+		// [DEF....ABC]
+		if tail != 0 {
+			// Reserve space for both parts before appending the first.
+			out = slices.Grow(out, q.count)
+		}
+		out = append(out, q.buf[head:]...)
+		head = 0
+	}
+	return append(out, q.buf[head:tail]...)
 }
 
 // Copy copies the contents of the given src Deque into this Deque.
@@ -358,36 +345,6 @@ func (q *Deque[T]) Copy(src Deque[T]) int {
 	q.tail = n & (len(q.buf) - 1) // bitwise modulus
 	q.head = 0
 	return n
-}
-
-// AppendToSlice appends from the Deque to the given slice. If the slice has
-// insufficient capacity to store all elements in Deque, then allocate a new
-// slice. Returns the resulting slice.
-//
-//	out = q.AppendToSlice(out)
-//
-// is an efficient shortcut for
-//
-//	for i := range q.Len() {
-//		out = append(out, q.At(i))
-//	}
-func (q *Deque[T]) AppendToSlice(out []T) []T {
-	if q.count == 0 {
-		return out
-	}
-
-	head, tail := q.head, q.tail
-
-	if head >= tail {
-		// [DEF....ABC]
-		if tail != 0 {
-			// Reserve space for both parts before appending the first.
-			out = slices.Grow(out, q.count)
-		}
-		out = append(out, q.buf[head:]...)
-		head = 0
-	}
-	return append(out, q.buf[head:tail]...)
 }
 
 // CopyInSlice replaces the contents of Deque with all the elements from the
@@ -607,16 +564,6 @@ func (q *Deque[T]) Remove(at int) T {
 		rm = next
 	}
 	return q.PopBack()
-}
-
-// SetBaseCap sets a base capacity, rounded up to a power of 2, below which the
-// Deque never shrinks. SetBaseCap does not allocate or resize. A Deque with a
-// smaller buffer grows straight to the base capacity the next time it needs
-// more space. Once the buffer reaches the base capacity, at least that many
-// items can always be stored without resizing. To allocate the space now,
-// also call [Grow].
-func (q *Deque[T]) SetBaseCap(baseCap int) {
-	q.minCap = nextPower2(minCapacity, baseCap)
 }
 
 // Swap exchanges the two values at idxA and idxB. It panics if either index is
