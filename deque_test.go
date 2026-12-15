@@ -1942,6 +1942,18 @@ func BenchmarkSerialReverse(b *testing.B) {
 	}
 }
 
+func BenchmarkAppendToSliceWrapped(b *testing.B) {
+	var q Deque[int]
+	for i := range 1024 {
+		q.PushBack(i)
+	}
+	q.Rotate(q.Len() / 2)
+	b.ReportAllocs()
+	for b.Loop() {
+		_ = q.AppendToSlice(nil)
+	}
+}
+
 func BenchmarkRotate(b *testing.B) {
 	q := new(Deque[int])
 	for i := 0; i < b.N; i++ {
