@@ -68,8 +68,8 @@ func main() {
     q.PushBack("world")
 
     // Consume deque and print elements.
-    for q.Len() != 0 {
-        fmt.Println(q.PopFront())
+    for item := range q.IterPopFront() {
+        fmt.Println(item)
     }
 }
 ```

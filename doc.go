@@ -34,5 +34,29 @@ Deque.Len() before reading from the deque.
 Deque uses generics to create a Deque that contains items of the type
 specified. To create a Deque that holds a specific type, provide a type
 argument with the Deque variable declaration.
+
+For example, to create a Deque that contains strings do one of the following:
+
+	var stringDeque deque.Deque[string]
+	stringDeque := new(deque.Deque[string])
+	stringDeque := &deque.Deque[string]{}
+
+# Controlling capacity
+
+The deque's base capacity can be set at any time. The size of the deque's
+buffer never shrinks below the base capacity, rounded up to the nearest power
+of 2.
+
+To create a Deque that will never resize to have space for less than 64 items,
+specify a base capacity:
+
+	var d deque.Deque[int]
+	d.SetBaseCap(64)
+
+The deque can temporarily grow without changing the base capacity. To ensure
+there is space to store 1000 items without needing to resize while items are
+added:
+
+	d.Grow(1000)
 */
 package deque
