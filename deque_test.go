@@ -893,6 +893,33 @@ func TestSetBaseCapAfterAllocation(t *testing.T) {
 	}
 }
 
+func TestGrowAndCopyHonorRaisedBaseCap(t *testing.T) {
+	const baseCap = 128
+	t.Run("Grow", func(t *testing.T) {
+		var q Deque[int]
+		q.PushBack(7)
+		oldCap := q.Cap()
+		q.SetBaseCap(baseCap)
+		q.Grow(oldCap)
+		if q.Cap() != baseCap || q.Len() != 1 || q.Front() != 7 {
+			t.Fatalf("after Grow: capacity %d, items %v", q.Cap(), q.AppendToSlice(nil))
+		}
+	})
+	t.Run("CopyInSlice", func(t *testing.T) {
+		var q Deque[int]
+		q.PushBack(-1)
+		items := make([]int, q.Cap()+1)
+		for i := range items {
+			items[i] = i
+		}
+		q.SetBaseCap(baseCap)
+		q.CopyInSlice(items)
+		if q.Cap() != baseCap || !slices.Equal(q.AppendToSlice(nil), items) {
+			t.Fatalf("after CopyInSlice: capacity %d, items %v", q.Cap(), q.AppendToSlice(nil))
+		}
+	})
+}
+
 func TestIter(t *testing.T) {
 	var q Deque[int]
 
