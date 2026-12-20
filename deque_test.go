@@ -1766,6 +1766,37 @@ func TestAppendToSlice(t *testing.T) {
 	}
 }
 
+func TestCopyClearsUnusedSlots(t *testing.T) {
+	for head := range minCapacity {
+		for size := 1; size <= minCapacity; size++ {
+			for n := 0; n <= minCapacity; n++ {
+				var q Deque[*int]
+				q.Grow(minCapacity)
+				q.head, q.tail = head, head
+				for i := range size {
+					q.PushBack(&i)
+				}
+				q.CopyInSlice(make([]*int, n))
+				for i, p := range q.buf {
+					if p != nil {
+						t.Fatalf("head %d size %d copied %d retained slot %d", head, size, n, i)
+					}
+				}
+			}
+		}
+	}
+}
+
+func BenchmarkCopyReuse(b *testing.B) {
+	var src, dst Deque[int]
+	src.CopyInSlice(make([]int, 12000))
+	dst.Grow(src.Len())
+	b.ResetTimer()
+	for range b.N {
+		dst.Copy(src)
+	}
+}
+
 func TestCopy(t *testing.T) {
 	var a, b Deque[int]
 
