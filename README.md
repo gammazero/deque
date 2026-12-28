@@ -67,10 +67,17 @@ func main() {
     q.PushFront("hello")
     q.PushBack("world")
 
-    // Consume deque and print elements.
+    // Read "hello", "bar", "world" without removing them.
+    for item := range q.Iter() {
+        fmt.Println(item)
+    }
+    fmt.Println(q.Len()) // Prints: 3
+
+    // Read the same items again, removing each one as we go.
     for item := range q.IterPopFront() {
         fmt.Println(item)
     }
+    fmt.Println(q.Len()) // Prints: 0
 }
 ```
 
