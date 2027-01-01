@@ -611,29 +611,20 @@ func (q *Deque[T]) next(i int) int {
 
 // growIfFull resizes up if the buffer is full.
 func (q *Deque[T]) growIfFull() {
-	if q.count != len(q.buf) {
-		return
+	if q.count == len(q.buf) {
+		q.Grow(1)
 	}
-	if len(q.buf) == 0 {
-		if q.minCap == 0 {
-			q.minCap = minCapacity
-		}
-		q.buf = make([]T, q.minCap)
-		return
-	}
-	// Grow straight to the base capacity if it was raised.
-	q.resize(max(q.count<<1, q.minCap))
 }
 
 // shrinkIfExcess resizes down if the buffer is 1/4 full.
 func (q *Deque[T]) shrinkIfExcess() {
-	if len(q.buf) > q.minCap && (q.count<<2) == len(q.buf) {
+	if len(q.buf) > q.minCap && q.count == len(q.buf)/4 {
 		q.resize(q.count << 1)
 	}
 }
 
 func (q *Deque[T]) shrinkToFit() {
-	if len(q.buf) > q.minCap && (q.count<<2) <= len(q.buf) {
+	if len(q.buf) > q.minCap && q.count <= len(q.buf)/4 {
 		if q.count == 0 {
 			q.head = 0
 			q.tail = 0

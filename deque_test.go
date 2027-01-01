@@ -148,6 +148,40 @@ func TestGrowShrinkFront(t *testing.T) {
 	}
 }
 
+func TestMaxCapacity(t *testing.T) {
+	// Zero-sized elements let us reach the largest capacity without a large allocation.
+	const maxCap = 1 << (bits.UintSize - 2)
+	type item struct{}
+
+	for _, tc := range []struct {
+		name string
+		push func(*Deque[item], item)
+	}{
+		{"PushFront", (*Deque[item]).PushFront},
+		{"PushBack", (*Deque[item]).PushBack},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var q Deque[item]
+			q.CopyInSlice(make([]item, maxCap))
+			assertPanics(t, "push past maximum capacity", func() { tc.push(&q, item{}) })
+			if q.Len() != maxCap || q.Cap() != maxCap {
+				t.Fatalf("after failed push: len %d, cap %d, want both %d", q.Len(), q.Cap(), maxCap)
+			}
+		})
+	}
+
+	t.Run("IterPopFront", func(t *testing.T) {
+		var q Deque[item]
+		q.CopyInSlice(make([]item, maxCap/2+1))
+		for range q.IterPopFront() {
+			break
+		}
+		if q.Cap() != maxCap {
+			t.Fatalf("half-full buffer shrank to %d, want %d", q.Cap(), maxCap)
+		}
+	})
+}
+
 func TestCapacityOutOfRangePanics(t *testing.T) {
 	t.Run("SetBaseCap", func(t *testing.T) {
 		var q Deque[int]
