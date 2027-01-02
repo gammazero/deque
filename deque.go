@@ -618,13 +618,13 @@ func (q *Deque[T]) growIfFull() {
 
 // shrinkIfExcess resizes down if the buffer is 1/4 full.
 func (q *Deque[T]) shrinkIfExcess() {
-	if len(q.buf) > q.minCap && q.count == len(q.buf)/4 {
+	if len(q.buf) > q.minCap && q.count == len(q.buf)>>2 {
 		q.resize(q.count << 1)
 	}
 }
 
 func (q *Deque[T]) shrinkToFit() {
-	if len(q.buf) > q.minCap && q.count <= len(q.buf)/4 {
+	if len(q.buf) > q.minCap && q.count <= len(q.buf)>>2 {
 		if q.count == 0 {
 			q.head = 0
 			q.tail = 0
