@@ -226,6 +226,12 @@ func (q *Deque[T]) IterPopBack() iter.Seq[T] {
 
 // Clear removes all elements, retaining the current capacity.
 func (q *Deque[T]) Clear() {
+	q.clearFrom(0)
+}
+
+// clearFrom resets q without zeroing the first n slots, which the caller
+// will overwrite immediately.
+func (q *Deque[T]) clearFrom(n int) {
 	if q.Len() == 0 {
 		return
 	}
@@ -236,10 +242,12 @@ func (q *Deque[T]) Clear() {
 
 	if head >= tail {
 		// [DEF....ABC]
-		clear(q.buf[head:])
+		clear(q.buf[max(head, n):])
 		head = 0
 	}
-	clear(q.buf[head:tail])
+	if n < tail {
+		clear(q.buf[max(head, n):tail])
+	}
 }
 
 // Grow ensures there is space for at least n more elements without another
@@ -338,7 +346,7 @@ func (q *Deque[T]) Copy(src Deque[T]) int {
 		q.CopyInSlice(items)
 		return len(items)
 	}
-	q.Clear()
+	q.clearFrom(min(src.Len(), len(q.buf)))
 	q.Grow(src.Len())
 	n := src.CopyOutSlice(q.buf)
 	q.count = n
@@ -367,7 +375,7 @@ func (q *Deque[T]) CopyInSlice(in []T) {
 		}
 		q.buf = make([]T, nextPower2(max(len(q.buf), q.minCap), len(in)))
 	} else if len(q.buf) > len(in) {
-		q.Clear()
+		q.clearFrom(len(in))
 	}
 	n := copy(q.buf, in)
 	q.count = n
