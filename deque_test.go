@@ -183,6 +183,78 @@ func TestCapacityOutOfRangePanics(t *testing.T) {
 	})
 }
 
+func TestPushAtMaxCapacity(t *testing.T) {
+	// Zero-sized elements let us fill the largest buffer without a large allocation.
+	const maxCap = 1 << (bits.UintSize - 2)
+	type item struct{}
+	for _, tc := range []struct {
+		name      string
+		push      func(*Deque[item], item)
+		wantIndex int
+	}{
+		{"PushFront", (*Deque[item]).PushFront, maxCap - 1},
+		{"PushBack", (*Deque[item]).PushBack, 0},
+		{"InsertNearFront", func(q *Deque[item], v item) { q.Insert(1, v) }, maxCap - 1},
+		{"InsertNearBack", func(q *Deque[item], v item) { q.Insert(q.Len()-1, v) }, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var q Deque[item]
+			checkState := func(wantLen, wantHead, wantTail int) {
+				t.Helper()
+				if q.Len() != wantLen || q.Cap() != maxCap || q.head != wantHead || q.tail != wantTail {
+					t.Fatalf("got len=%d cap=%d head=%d tail=%d, want len=%d cap=%d head=%d tail=%d",
+						q.Len(), q.Cap(), q.head, q.tail, wantLen, maxCap, wantHead, wantTail)
+				}
+			}
+
+			q.CopyInSlice(make([]item, maxCap))
+			// Start at the last slot so resetting the indices on panic is observable.
+			q.PopBack()
+			q.PushFront(item{})
+			checkState(maxCap, maxCap-1, maxCap-1)
+
+			assertPanics(t, "pushing past maximum capacity", func() {
+				tc.push(&q, item{})
+			})
+			checkState(maxCap, maxCap-1, maxCap-1)
+
+			q.PopFront()
+			checkState(maxCap-1, 0, maxCap-1)
+			tc.push(&q, item{})
+			checkState(maxCap, tc.wantIndex, tc.wantIndex)
+		})
+	}
+}
+
+func TestIterPopAtMaxCapacity(t *testing.T) {
+	const maxCap = 1 << (bits.UintSize - 2)
+	type item struct{}
+	for _, tc := range []struct {
+		name string
+		pop  func(*Deque[item]) iter.Seq[item]
+	}{
+		{"IterPopFront", (*Deque[item]).IterPopFront},
+		{"IterPopBack", (*Deque[item]).IterPopBack},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var q Deque[item]
+			q.CopyInSlice(make([]item, maxCap/2))
+			q.PushFront(item{})
+			if q.Cap() != maxCap {
+				t.Fatalf("after growth: Cap() = %d, want %d", q.Cap(), maxCap)
+			}
+
+			// Stop when half full. Multiplying this length by four overflows int.
+			for range tc.pop(&q) {
+				break
+			}
+			if q.Len() != maxCap/2 || q.Cap() != maxCap {
+				t.Fatalf("after one pop: Len() = %d, Cap() = %d, want %d and %d", q.Len(), q.Cap(), maxCap/2, maxCap)
+			}
+		})
+	}
+}
+
 func TestSimple(t *testing.T) {
 	var q Deque[int]
 
